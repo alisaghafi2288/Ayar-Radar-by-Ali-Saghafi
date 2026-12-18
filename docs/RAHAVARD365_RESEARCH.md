@@ -33,3 +33,29 @@ Do not share session cookies, passwords, bearer tokens or other secrets. The app
 - Rahavard product description and advertised market-data/chart features: https://t.me/s/rahavard365?before=18791
 - Open-source market-map reader demonstrating Selenium/DOM extraction: https://github.com/kamyargerami/Rahavard365-Market-Map-Reader
 - Anecdotal report of possible access limitations outside Iran: https://www.forexfactory.com/thread/post/15041570
+
+
+## Anonymous browser capture results (2026-12-18)
+
+A GitHub Actions run using a fresh anonymous Chromium context successfully rendered the Ayar asset page and captured these public responses:
+
+- `GET https://rahavard365.com/api/v2/asset/4475` — HTTP 200. The JSON `data` object includes asset identity, instrument state, `last_trade` (close/real close, OHLC, volume, trade count, timestamp), bid/ask depth, four recent `trades` records, and fund-related fields.
+- `GET https://rahavard365.com/api/v2/chart/light-bars?symbol=exchange.asset%3A4475%3Areal_close` — HTTP 200 on the dedicated chart route `/asset/4475/chart`. The observed response contained 101 daily OHLCV bars spanning 2026-07-26 through 2026-12-16.
+- `GET https://rahavard365.com/api/v2/page-settings?path=asset%2F4475` — page settings, not market candles.
+- The anonymous session also received HTTP 401 from `/api/v2/accounts/access-token`; the asset and daily-bars endpoints nevertheless returned public data.
+
+The captured quote timestamp was 2026-12-16 18:00:00.074 (+03:30), and the last daily bar timestamp was 2026-12-16 18:00 (+03:30). This is a dated observation, not proof of a real-time feed. The capture ran on 2026-12-18; do not label these values as live.
+
+The initial overview-page request to `chart/light-bars` returned an empty data object; opening the dedicated `/asset/4475/chart` route returned the 101 bars. The chart route in the anonymous runner also showed a sign-in prompt and an instruction to disable VPN, while the public endpoints remained readable. This suggests account/region restrictions may affect full chart UI or deeper history.
+
+## Implementation status
+
+- [x] Add an anonymous, credential-free GitHub Actions browser diagnostic.
+- [x] Verify public quote and daily-bars response shapes for asset 4475.
+- [x] Add a read-only Flutter adapter for the observed quote and daily OHLCV endpoints.
+- [x] Connect the Ayar Radar dashboard to display quote values, source timestamps, and daily-bar count.
+- [x] Add parser tests and Flutter analyze/test workflow.
+- [ ] Verify endpoint terms, stability, and permitted automated use before relying on it in production.
+- [ ] Determine whether longer history and intraday intervals are available through an authorized access tier.
+- [ ] Verify the active candle update mechanism and market-session freshness rules.
+- [ ] Add independent gold, FX, NAV and fund-composition sources before valuation and signal scoring.
