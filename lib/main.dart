@@ -1,4 +1,5 @@
-// ignore: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'data/rahavard_ayar_client.dart';
@@ -32,19 +33,44 @@ class RadarHomePage extends StatefulWidget {
   State<RadarHomePage> createState() => _RadarHomePageState();
 }
 
-class _RadarHomePageState extends State<RadarHomePage> {
+class _RadarHomePageState extends State<RadarHomePage>
+    with WidgetsBindingObserver {
+  final RahavardAyarClient _client = RahavardAyarClient();
   late Future<AyarMarketData> _marketFuture;
+  Timer? _refreshTimer;
+  bool _refreshInFlight = false;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
+    WidgetsBinding.instance.addObserver(this);
+    _marketFuture = _client.fetchMarketData();
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _refresh(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   void _refresh() {
-    setState(() {
-      _marketFuture = RahavardAyarClient().fetchMarketData();
+    if (!mounted || _refreshInFlight) return;
+    _refreshInFlight = true;
+    final next = _client.fetchMarketData().whenComplete(() {
+      _refreshInFlight = false;
     });
+    setState(() => _marketFuture = next);
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _client.close();
+    super.dispose();
   }
 
   @override
@@ -91,10 +117,10 @@ class _RadarHomePageState extends State<RadarHomePage> {
                 _EngineTile(
                   icon: Icons.candlestick_chart,
                   title: 'Candles & Indicators',
-                  subtitle: '15m · 1h · 4h · 1D | RSI · Stoch RSI · MACD · CCI',
+                  subtitle: '1D verified feed | 15m · 1h · 4h pending intraday source',
                   status: data == null
                       ? 'Waiting for verified market data'
-                      : 'Loaded ${data.dailyCandles.length} verified daily bars; intraday history not yet verified',
+                      : 'Loaded ${data.dailyCandles.length} daily bars; latest daily bar updated from the newest quote where timestamps match',
                 ),
                 _EngineTile(
                   icon: Icons.waves,
@@ -142,7 +168,7 @@ class _StatusPanel extends StatelessWidget {
             ? 'Connecting to Rahavard365…'
             : 'Market feed unavailable';
     final message = connected
-        ? 'Last quote: ${_dateTime(data!.quote.timestamp)}\nLatest daily candle: ${_dateTime(data!.latestCandleTime)}'
+        ? 'Exchange quote: ${_dateTime(data!.quote.timestamp)}\nFetched: ${_dateTime(data!.retrievedAt)}\nSource timestamp age: ${_durationLabel(data!.quoteAge)}\nDaily candle includes quote: ${data!.latestDailyBarIncludesQuote ? 'yes' : 'no'}'
         : loading
             ? 'Loading the Ayar quote and daily candle history.'
             : 'Could not load verified market data. ${error ?? ''}';
@@ -292,6 +318,14 @@ String _formatNumber(num value) {
     result.write(raw[i]);
   }
   return result.toString();
+}
+
+String _durationLabel(Duration value) {
+  if (value.isNegative) return 'clock mismatch';
+  if (value.inDays > 0) return '${value.inDays}d ${value.inHours % 24}h';
+  if (value.inHours > 0) return '${value.inHours}h ${value.inMinutes % 60}m';
+  if (value.inMinutes > 0) return '${value.inMinutes}m';
+  return '${value.inSeconds}s';
 }
 
 String _dateTime(DateTime value) {
