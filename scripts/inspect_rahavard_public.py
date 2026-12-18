@@ -64,7 +64,7 @@ async def main() -> None:
                     if "javascript" in content_type.lower() and len(body) <= 3_000_000:
                         source = body.decode("utf-8", errors="replace")
                         if "_buildManifest.js" in response.url:
-                            match = re.search(r'"/asset/\\[id\\]/chart":\\["([^"]+)"\\]', source)
+                            match = re.search(r'"/asset/\[id\]/chart":\["([^"]+)"\]', source)
                             if match:
                                 manifest_chart_chunk = match.group(1)
                         patterns = re.findall(r"""[^\\\\"' ]*(?:/api/v2/|api/v2/)[A-Za-z0-9_./?={}:&%-]{2,180}""", source)
