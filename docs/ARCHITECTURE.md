@@ -40,7 +40,7 @@ Rahavard's public product descriptions advertise live market quotes, order-book 
 - The UI displays the exchange timestamp separately from the local retrieval timestamp. A recent retrieval does not mean the underlying exchange quote is live.
 - The daily active candle is updated from the latest quote only when the quote timestamp is not older than the latest bar. A quote from a newer Tehran calendar date creates a new active daily bar.
 - The adapter does not generate 15m/1h/4h bars from daily bars. Those timeframes remain unavailable until a genuine intraday feed is verified.
-- Signal Radar remains disabled. No buy/sell signal is emitted from incomplete inputs.
+- Signal Radar now calculates a rules-based daily score from RSI, Stoch RSI K/D, MACD histogram, CCI and SMA20. BUY requires score ≥75; SELL requires score ≤25; otherwise WAIT. The score is informational and is not Elliott- or intraday-confirmed.\n- The engine suppresses trade signals when quote age exceeds 36 hours, quote timestamps are invalid/future-dated, or indicator warm-up history is insufficient.
 
 ## Fund NAV and premium/discount
 - The public asset payload includes a `fund_values` array with date, bid price, redemption price, statistical price, total NAV, and units.
@@ -63,3 +63,11 @@ Rahavard's public product descriptions advertise live market quotes, order-book 
 - The anonymous page reports is_domestic_ip: false from Rahavard's IP-check endpoint and displays a prompt to disable VPN. This environment-specific response is recorded as an access limitation, not a reason to bypass it.
 - Rahavard's public license payload advertises chart_updater.interval = 10, but this is a UI/license setting, not proof that an anonymous API can provide live 10-second candles.
 - No intraday endpoint or response schema has been verified. Do not invent 15m/1h/4h candles or bypass account/geographic restrictions.
+
+
+## Initial daily signal engine
+- The dashboard displays FINAL SIGNAL (BUY / WAIT / SELL), BUY SCORE and SELL SCORE, plus each factor's contribution.
+- The daily score starts at 50 and applies explicit signed contributions from RSI(14), Stoch RSI K/D relationship, MACD histogram, CCI(20), and the latest close relative to SMA20. The score is clamped to 0–100; SELL SCORE is its complement.
+- BUY threshold: 75 or higher. SELL threshold: 25 or lower. All other scores are WAIT.
+- A quote older than 36 hours, a future-dated quote, or insufficient daily indicator history suppresses the signal. A recent retrieval timestamp does not override an old exchange timestamp.
+- This is a transparent first-pass heuristic, not a statistically validated strategy. It has no backtest yet and does not include Elliott Wave, intraday confirmation, stop placement, position sizing, or guaranteed returns. Do not treat it as a standalone instruction to trade.
