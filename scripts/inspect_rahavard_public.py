@@ -100,10 +100,30 @@ async def main() -> None:
             await page.wait_for_timeout(5000)
             dom = await page.locator("body").inner_text(timeout=10000)
             (OUT / "page_text.txt").write_text(dom[:30000], encoding="utf-8")
+            links = await page.locator("a[href]").evaluate_all(
+                "(els) => els.map(a => ({text: (a.innerText || '').trim(), href: a.href}))"
+            )
+            chart_links = [x for x in links if "/chart" in x.get("href", "").lower()]
+            if chart_links:
+                chart_url = chart_links[0]["href"]
+            else:
+                chart_url = TARGET.split("/عیار")[0] + "/chart"
+            try:
+                await page.goto(chart_url, wait_until="domcontentloaded", timeout=45000)
+                await page.wait_for_timeout(12000)
+                chart_text = await page.locator("body").inner_text(timeout=10000)
+                (OUT / "chart_page_text.txt").write_text(chart_text[:20000], encoding="utf-8")
+            except Exception as exc:
+                failures.append("chart-route: " + type(exc).__name__)
+            (OUT / "chart_links.json").write_text(
+                json.dumps(chart_links[:30], ensure_ascii=False, indent=2), encoding="utf-8"
+            )
             metadata = {
                 "target": TARGET,
                 "captured_at_utc": datetime.now(timezone.utc).isoformat(),
                 "final_url": safe_url(page.url),
+                "chart_url_attempted": safe_url(chart_url),
+                "chart_links_found": len(chart_links),
                 "title": await page.title(),
                 "response_count": len(records),
                 "note": "Anonymous public-page diagnostic; no cookies, credentials, or request headers collected.",
