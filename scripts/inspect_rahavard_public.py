@@ -149,6 +149,7 @@ async def main() -> None:
                         "length": len(chunk_source),
                         "api_path_candidates": endpoint_candidates,
                         "keyword_contexts": keyword_contexts,
+                        "source_preview": chunk_source[:12000],
                     }
                 except Exception as exc:
                     failures.append("chart-chunk: " + type(exc).__name__)
