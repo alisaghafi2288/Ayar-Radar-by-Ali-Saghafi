@@ -45,7 +45,7 @@ class RahavardAyarClient {
 
     return AyarMarketData(
       quote: quote,
-      dailyCandles: _mergeLatestQuoteIntoDailyBars(candles, quote),
+      dailyCandles: mergeLatestQuoteIntoDailyBars(candles, quote),
       retrievedAt: DateTime.now().toUtc(),
     );
   }
@@ -232,10 +232,11 @@ class AyarMarketData {
   /// Tehran trading date. Tehran's calendar date is evaluated at UTC+03:30,
   /// independent of the phone's local timezone.
   bool get latestDailyBarIncludesQuote =>
+      !quote.timestamp.isBefore(latestCandleTime) &&
       _tehranDateKey(quote.timestamp) == _tehranDateKey(latestCandleTime);
 }
 
-List<AyarCandle> _mergeLatestQuoteIntoDailyBars(
+List<AyarCandle> mergeLatestQuoteIntoDailyBars(
   List<AyarCandle> source,
   AyarQuote quote,
 ) {
