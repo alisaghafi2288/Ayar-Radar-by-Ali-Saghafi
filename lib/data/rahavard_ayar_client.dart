@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// Read-only adapter for the publicly visible Rahavard365 Ayar asset page.
+/// Read-only adapter for Rahavard365's publicly reachable Ayar data endpoints.
 ///
-/// The observed endpoints are undocumented and may change. This client sends
-/// no credentials and never attempts to bypass account or geographic controls.
+/// These endpoints are undocumented and may change. No credentials, cookies,
+/// or account state are sent. The chart endpoint currently returns daily bars;
+/// this class does not manufacture intraday candles from daily data.
 class RahavardAyarClient {
   RahavardAyarClient({http.Client? httpClient})
       : _http = httpClient ?? http.Client();
@@ -24,11 +25,8 @@ class RahavardAyarClient {
       ),
     ]);
 
-    final assetRoot = results[0];
-    final chartRoot = results[1];
-    final assetData = _asMap(assetRoot['data']);
-    final chartData = chartRoot['data'];
-
+    final assetData = _asMap(results[0]['data']);
+    final chartData = results[1]['data'];
     if (assetData.isEmpty || chartData is! List) {
       throw const FormatException('Rahavard returned an unexpected data schema.');
     }
@@ -43,7 +41,13 @@ class RahavardAyarClient {
     if (candles.isEmpty) {
       throw const FormatException('Rahavard returned no daily candles.');
     }
-    return AyarMarketData(quote: quote, dailyCandles: candles);
+    _validateChronology(candles);
+
+    return AyarMarketData(
+      quote: quote,
+      dailyCandles: _mergeLatestQuoteIntoDailyBars(candles, quote),
+      retrievedAt: DateTime.now().toUtc(),
+    );
   }
 
   Future<Map<String, dynamic>> _getJson(
@@ -56,9 +60,7 @@ class RahavardAyarClient {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      throw HttpException(
-        'Rahavard request failed (${response.statusCode}) for $path',
-      );
+      throw RahavardHttpException(response.statusCode, path);
     }
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is! Map) {
@@ -75,11 +77,14 @@ class RahavardAyarClient {
   void close() => _http.close();
 }
 
-class HttpException implements Exception {
-  const HttpException(this.message);
-  final String message;
+class RahavardHttpException implements Exception {
+  const RahavardHttpException(this.statusCode, this.path);
+
+  final int statusCode;
+  final String path;
+
   @override
-  String toString() => message;
+  String toString() => 'Rahavard HTTP $statusCode for $path';
 }
 
 class AyarQuote {
@@ -115,6 +120,7 @@ class AyarQuote {
     if (rawTime is! String || rawTime.isEmpty) {
       throw const FormatException('Rahavard quote timestamp is missing.');
     }
+
     final asset = root['asset'] is Map
         ? Map<String, dynamic>.from(root['asset'] as Map)
         : <String, dynamic>{};
@@ -122,7 +128,7 @@ class AyarQuote {
         ? Map<String, dynamic>.from(asset['instrument_state'] as Map)
         : <String, dynamic>{};
 
-    return AyarQuote(
+    final quote = AyarQuote(
       close: _number(t['close_price']),
       realClose: _number(t['real_close_price']),
       open: _number(t['open_price']),
@@ -133,6 +139,17 @@ class AyarQuote {
       timestamp: DateTime.parse(rawTime).toUtc(),
       instrumentState: (state['description'] ?? 'unknown').toString(),
     );
+
+    if (quote.high < quote.low ||
+        quote.high < quote.open ||
+        quote.high < quote.realClose ||
+        quote.low > quote.open ||
+        quote.low > quote.realClose ||
+        quote.volume < 0 ||
+        quote.tradeCount < 0) {
+      throw const FormatException('Rahavard returned an invalid quote OHLCV.');
+    }
+    return quote;
   }
 }
 
@@ -170,24 +187,103 @@ class AyarCandle {
         candle.high < candle.open ||
         candle.high < candle.close ||
         candle.low > candle.open ||
-        candle.low > candle.close) {
-      throw const FormatException('Rahavard returned an invalid OHLC candle.');
+        candle.low > candle.close ||
+        candle.volume < 0) {
+      throw const FormatException('Rahavard returned an invalid OHLCV candle.');
     }
     return candle;
   }
+
+  AyarCandle copyWith({
+    double? open,
+    double? high,
+    double? low,
+    double? close,
+    int? volume,
+  }) =>
+      AyarCandle(
+        time: time,
+        open: open ?? this.open,
+        high: high ?? this.high,
+        low: low ?? this.low,
+        close: close ?? this.close,
+        volume: volume ?? this.volume,
+      );
 }
 
 class AyarMarketData {
-  const AyarMarketData({required this.quote, required this.dailyCandles});
+  const AyarMarketData({
+    required this.quote,
+    required this.dailyCandles,
+    required this.retrievedAt,
+  });
 
   final AyarQuote quote;
   final List<AyarCandle> dailyCandles;
+  final DateTime retrievedAt;
 
   DateTime get latestCandleTime => dailyCandles.last.time;
+
+  Duration get quoteAge => retrievedAt.difference(quote.timestamp);
+
+  bool get quoteIsFromFuture => quote.timestamp.isAfter(retrievedAt.add(const Duration(minutes: 2)));
+
+  /// True only when the quote's exchange timestamp is on the latest candle's
+  /// Tehran trading date. Tehran's calendar date is evaluated at UTC+03:30,
+  /// independent of the phone's local timezone.
+  bool get latestDailyBarIncludesQuote =>
+      _tehranDateKey(quote.timestamp) == _tehranDateKey(latestCandleTime);
+}
+
+List<AyarCandle> _mergeLatestQuoteIntoDailyBars(
+  List<AyarCandle> source,
+  AyarQuote quote,
+) {
+  final candles = List<AyarCandle>.of(source);
+  if (candles.isEmpty || quote.timestamp.isBefore(candles.last.time)) {
+    return List.unmodifiable(candles);
+  }
+
+  final last = candles.last;
+  if (_tehranDateKey(quote.timestamp) == _tehranDateKey(last.time)) {
+    final high = quote.high > last.high ? quote.high : last.high;
+    final low = quote.low < last.low ? quote.low : last.low;
+    candles[candles.length - 1] = last.copyWith(
+      high: high,
+      low: low,
+      close: quote.realClose,
+      volume: quote.volume > last.volume ? quote.volume : last.volume,
+    );
+  } else if (quote.timestamp.isAfter(last.time)) {
+    candles.add(AyarCandle(
+      time: quote.timestamp,
+      open: quote.open,
+      high: quote.high,
+      low: quote.low,
+      close: quote.realClose,
+      volume: quote.volume,
+    ));
+  }
+  return List.unmodifiable(candles);
+}
+
+String _tehranDateKey(DateTime utc) {
+  final tehran = utc.toUtc().add(const Duration(hours: 3, minutes: 30));
+  final month = tehran.month.toString().padLeft(2, '0');
+  final day = tehran.day.toString().padLeft(2, '0');
+  return '${tehran.year}-$month-$day';
+}
+
+void _validateChronology(List<AyarCandle> candles) {
+  for (var i = 1; i < candles.length; i++) {
+    if (!candles[i].time.isAfter(candles[i - 1].time)) {
+      throw const FormatException('Rahavard candles are duplicated or out of order.');
+    }
+  }
 }
 
 double _number(dynamic value) {
-  if (value is num) return value.toDouble();
+  if (value is num && value.isFinite) return value.toDouble();
   final parsed = double.tryParse(value?.toString() ?? '');
   if (parsed == null || !parsed.isFinite) {
     throw const FormatException('Rahavard returned a non-numeric market value.');
