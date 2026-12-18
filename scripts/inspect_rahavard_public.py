@@ -7,6 +7,7 @@ stores, or uploads cookies, local storage, request headers, or authentication da
 import asyncio
 import json
 import re
+import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -29,6 +30,7 @@ def safe_url(raw: str) -> str:
 async def main() -> None:
     OUT.mkdir(exist_ok=True)
     records: list[dict] = []
+    script_findings: list[dict] = []
     failures: list[str] = []
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -54,20 +56,38 @@ async def main() -> None:
                     "content_type": content_type,
                     "resource_type": response.request.resource_type,
                 }
-                if ("json" in content_type.lower() or "text/plain" in content_type.lower()) and len(records) < 100:
+                if len(records) < 140:
                     body = await response.body()
-                    if len(body) <= MAX_BODY:
+                    if "javascript" in content_type.lower() and len(body) <= 3_000_000:
+                        source = body.decode("utf-8", errors="replace")
+                        patterns = re.findall(r"""[^\\\\"' ]*(?:/api/v2/|api/v2/)[A-Za-z0-9_./?={}:&%-]{2,180}""", source)
+                        contexts = []
+                        for needle in ("light-bars", "chart/", "timeframe", "resolution", "candles"):
+                            start = 0
+                            while len(contexts) < 25:
+                                pos = source.lower().find(needle, start)
+                                if pos < 0:
+                                    break
+                                contexts.append({"term": needle, "context": source[max(0, pos-180):pos+260]})
+                                start = pos + len(needle)
+                        script_findings.append({
+                            "url": safe_url(response.url),
+                            "sha256": hashlib.sha256(body).hexdigest(),
+                            "api_path_candidates": sorted(set(patterns))[:100],
+                            "chart_contexts": contexts,
+                        })
+                        item["script_inspected"] = True
+                    elif ("json" in content_type.lower() or "text/plain" in content_type.lower()) and len(body) <= MAX_BODY:
                         decoded = body.decode("utf-8", errors="replace")
                         try:
                             item["json"] = json.loads(decoded)
                         except json.JSONDecodeError:
                             item["text_preview"] = decoded[:4000]
-                        records.append(item)
-                    else:
+                    elif len(body) > MAX_BODY:
                         item["body_omitted"] = "over size limit"
-                        records.append(item)
-                else:
                     records.append(item)
+                else:
+                    return
             except Exception as exc:
                 failures.append(type(exc).__name__)
 
@@ -91,6 +111,7 @@ async def main() -> None:
             }
             (OUT / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
             (OUT / "responses.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+            (OUT / "script_findings.json").write_text(json.dumps(script_findings, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception as exc:
             (OUT / "navigation_error.txt").write_text(f"{type(exc).__name__}: {exc}", encoding="utf-8")
             raise
