@@ -123,6 +123,7 @@ async def main() -> None:
             except Exception as exc:
                 failures.append("chart-route: " + type(exc).__name__)
             runtime_findings = {}
+            lazy_chunk_findings = {}
             runtime_urls = [
                 item["url"] for item in script_findings
                 if "/webpack-" in item.get("url", "")
