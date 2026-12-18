@@ -31,6 +31,8 @@ async def main() -> None:
     OUT.mkdir(exist_ok=True)
     records: list[dict] = []
     script_findings: list[dict] = []
+    chart_chunk_findings: dict = {}
+    manifest_chart_chunk: str | None = None
     failures: list[str] = []
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -43,6 +45,7 @@ async def main() -> None:
         page = await context.new_page()
 
         async def on_response(response):
+            nonlocal manifest_chart_chunk
             try:
                 parts = urlsplit(response.url)
                 host = (parts.hostname or "").lower()
@@ -60,6 +63,10 @@ async def main() -> None:
                     body = await response.body()
                     if "javascript" in content_type.lower() and len(body) <= 3_000_000:
                         source = body.decode("utf-8", errors="replace")
+                        if "_buildManifest.js" in response.url:
+                            match = re.search(r'"/asset/\\[id\\]/chart":\\["([^"]+)"\\]', source)
+                            if match:
+                                manifest_chart_chunk = match.group(1)
                         patterns = re.findall(r"""[^\\\\"' ]*(?:/api/v2/|api/v2/)[A-Za-z0-9_./?={}:&%-]{2,180}""", source)
                         contexts = []
                         for needle in ("light-bars", "chart/", "timeframe", "resolution", "candles"):
@@ -115,6 +122,41 @@ async def main() -> None:
                 (OUT / "chart_page_text.txt").write_text(chart_text[:20000], encoding="utf-8")
             except Exception as exc:
                 failures.append("chart-route: " + type(exc).__name__)
+            if manifest_chart_chunk:
+                chunk_url = "https://rahavard365.com/_next/" + manifest_chart_chunk
+                try:
+                    chunk_response = await context.request.get(chunk_url, timeout=30000)
+                    chunk_source = await chunk_response.text()
+                    endpoint_candidates = sorted(set(re.findall(
+                        r'["\x27](/api/v2/[^"\x27 ]{2,180})',
+                        chunk_source,
+                    )))
+                    keyword_contexts = []
+                    for needle in ("light-bars", "resolution", "timeframe", "interval", "from", "to", "symbol"):
+                        pos = 0
+                        while len(keyword_contexts) < 40:
+                            found = chunk_source.lower().find(needle, pos)
+                            if found < 0:
+                                break
+                            keyword_contexts.append({
+                                "term": needle,
+                                "context": chunk_source[max(0, found-220):found+300],
+                            })
+                            pos = found + len(needle)
+                    chart_chunk_findings = {
+                        "url": safe_url(chunk_url),
+                        "status": chunk_response.status,
+                        "length": len(chunk_source),
+                        "api_path_candidates": endpoint_candidates,
+                        "keyword_contexts": keyword_contexts,
+                    }
+                except Exception as exc:
+                    failures.append("chart-chunk: " + type(exc).__name__)
+            else:
+                chart_chunk_findings = {"error": "Chart chunk path not found in Next.js build manifest."}
+            (OUT / "chart_chunk_findings.json").write_text(
+                json.dumps(chart_chunk_findings, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
             (OUT / "chart_links.json").write_text(
                 json.dumps(chart_links[:30], ensure_ascii=False, indent=2), encoding="utf-8"
             )
