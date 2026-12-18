@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'analysis/technical_indicators.dart';
+import 'analysis/signal_engine.dart';
 import 'data/rahavard_ayar_client.dart';
 
 void main() => runApp(const AyarRadarApp());
@@ -117,6 +118,10 @@ class _RadarHomePageState extends State<RadarHomePage>
               padding: const EdgeInsets.all(16),
               children: [
                 _StatusPanel(data: data, loading: loading, error: error),
+                if (data != null) ...[
+                  const SizedBox(height: 16),
+                  _SignalRadarPanel(data: data),
+                ],
                 const SizedBox(height: 18),
                 const _SectionTitle('MARKET OVERVIEW'),
                 const SizedBox(height: 8),
@@ -169,6 +174,106 @@ class _RadarHomePageState extends State<RadarHomePage>
       );
 }
 
+
+
+class _SignalRadarPanel extends StatelessWidget {
+  const _SignalRadarPanel({required this.data});
+  final AyarMarketData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final signal = calculateAyarSignal(data);
+    final title = switch (signal.direction) {
+      AyarSignalDirection.buy => 'BUY',
+      AyarSignalDirection.sell => 'SELL',
+      AyarSignalDirection.wait => 'WAIT',
+      AyarSignalDirection.unavailable => 'NOT ENOUGH DATA',
+    };
+    final color = switch (signal.direction) {
+      AyarSignalDirection.buy => const Color(0xFF35C98A),
+      AyarSignalDirection.sell => const Color(0xFFEF6464),
+      AyarSignalDirection.wait => const Color(0xFFD6A84F),
+      AyarSignalDirection.unavailable => Colors.white54,
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.radar, color: Color(0xFFD6A84F)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('FINAL SIGNAL · 1D',
+                      style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.6)),
+                ),
+                Chip(
+                  label: Text(title, style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+                  side: BorderSide(color: color.withValues(alpha: 0.6)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(signal.reason, style: const TextStyle(height: 1.4)),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(child: _ScoreBar(label: 'BUY SCORE', score: signal.buyScore, color: const Color(0xFF35C98A))),
+                const SizedBox(width: 14),
+                Expanded(child: _ScoreBar(label: 'SELL SCORE', score: signal.sellScore, color: const Color(0xFFEF6464))),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text('Signal validity: ${signal.isFresh ? 'FRESH QUOTE' : 'STALE / INVALID QUOTE'}',
+                style: TextStyle(fontSize: 11, color: signal.isFresh ? Colors.white70 : const Color(0xFFD6A84F))),
+            const Divider(height: 22),
+            const Text('WHY THIS SCORE?', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, letterSpacing: 0.5)),
+            const SizedBox(height: 6),
+            ...signal.factors.map((factor) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text('• $factor', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                )),
+            const SizedBox(height: 8),
+            const Text(
+              'Rules-based daily indicator score, not a guaranteed prediction. Elliott Wave and intraday confirmation are not included yet.',
+              style: TextStyle(fontSize: 10, color: Colors.white54, height: 1.4),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScoreBar extends StatelessWidget {
+  const _ScoreBar({required this.label, required this.score, required this.color});
+  final String label;
+  final int score;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60)),
+          const SizedBox(height: 4),
+          Text('$score / 100', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          const SizedBox(height: 5),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: score / 100,
+              minHeight: 6,
+              color: color,
+              backgroundColor: Colors.white12,
+            ),
+          ),
+        ],
+      );
+}
 
 class _DailyCandleChart extends StatelessWidget {
   const _DailyCandleChart({required this.candles});
