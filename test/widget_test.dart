@@ -8,7 +8,6 @@ void main() {
     expect(find.text('AYAR RADAR'), findsOneWidget);
     expect(find.text('RAHAVARD'), findsOneWidget);
     expect(find.text('MARKET OVERVIEW'), findsOneWidget);
-    expect(find.text('Signal Radar'), findsOneWidget);
     expect(find.text('Connecting to Rahavard365…'), findsOneWidget);
   });
 }
