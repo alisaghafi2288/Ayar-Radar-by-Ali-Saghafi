@@ -341,7 +341,7 @@ String _durationLabel(Duration value) {
 }
 
 String _dateTime(DateTime value) {
-  final local = value.toLocal();
+  final local = value.toUtc().add(const Duration(hours: 3, minutes: 30));
   String two(int n) => n.toString().padLeft(2, '0');
   return '${local.year}-${two(local.month)}-${two(local.day)} '
       '${two(local.hour)}:${two(local.minute)}';
