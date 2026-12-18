@@ -103,7 +103,7 @@ async def main() -> None:
             links = await page.locator("a[href]").evaluate_all(
                 "(els) => els.map(a => ({text: (a.innerText || '').trim(), href: a.href}))"
             )
-            chart_links = [x for x in links if "/chart" in x.get("href", "").lower()]
+            chart_links = [x for x in links if "/asset/4475/chart" in x.get("href", "").lower()]
             if chart_links:
                 chart_url = chart_links[0]["href"]
             else:
