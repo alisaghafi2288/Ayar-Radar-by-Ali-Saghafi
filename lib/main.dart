@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'analysis/technical_indicators.dart';
 import 'data/rahavard_ayar_client.dart';
 
 void main() => runApp(const AyarRadarApp());
@@ -132,7 +133,7 @@ class _RadarHomePageState extends State<RadarHomePage>
                   subtitle: '1D verified feed | 15m · 1h · 4h pending intraday source',
                   status: data == null
                       ? 'Waiting for verified market data'
-                      : 'Loaded ${data.dailyCandles.length} daily bars; latest daily bar updated from the newest quote where timestamps match',
+                      : 'Daily RSI, Stoch RSI, MACD and CCI calculated from ${data.dailyCandles.length} bars; intraday history pending',
                 ),
                 _EngineTile(
                   icon: Icons.waves,
@@ -217,40 +218,47 @@ class _MetricGrid extends StatelessWidget {
   final AyarMarketData data;
 
   @override
-  Widget build(BuildContext context) => GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        childAspectRatio: 1.8,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        children: [
-          _MetricCard('AYAR REAL CLOSE', _formatNumber(data.quote.realClose), 'Rahavard'),
-          _MetricCard('OFFICIAL CLOSE', _formatNumber(data.quote.close), 'Rahavard'),
-          _MetricCard('DAILY CANDLES', data.dailyCandles.length.toString(), 'History received'),
-          _MetricCard('TRADED VOLUME', _formatNumber(data.quote.volume), 'Latest quote session'),
-          _MetricCard(
-            'NAV REDEMPTION',
-            data.fundValue == null
-                ? '—'
-                : _formatNumber(data.fundValue!.redemptionPrice),
-            data.fundValue == null
-                ? 'Not reported'
-                : 'Rahavard · ${_dateTime(data.fundValue!.date)}',
-          ),
-          _MetricCard(
-            'PREMIUM / DISCOUNT',
-            data.premiumDiscountPercent == null
-                ? '—'
-                : '${data.premiumDiscountPercent! >= 0 ? '+' : ''}${data.premiumDiscountPercent!.toStringAsFixed(2)}%',
-            data.fundValue == null
-                ? 'Waiting for NAV'
-                : data.premiumDiscountPercent! < 0
-                    ? 'Below redemption NAV'
-                    : 'Above redemption NAV',
-          ),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final indicators = calculateDailyIndicators(data.dailyCandles);
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      childAspectRatio: 1.8,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      children: [
+        _MetricCard('AYAR REAL CLOSE', _formatNumber(data.quote.realClose), 'Rahavard'),
+        _MetricCard('OFFICIAL CLOSE', _formatNumber(data.quote.close), 'Rahavard'),
+        _MetricCard('DAILY CANDLES', data.dailyCandles.length.toString(), 'History received'),
+        _MetricCard('TRADED VOLUME', _formatNumber(data.quote.volume), 'Latest quote session'),
+        _MetricCard(
+          'NAV REDEMPTION',
+          data.fundValue == null
+              ? '—'
+              : _formatNumber(data.fundValue!.redemptionPrice),
+          data.fundValue == null
+              ? 'Not reported'
+              : 'Rahavard · ${_dateTime(data.fundValue!.date)}',
+        ),
+        _MetricCard(
+          'PREMIUM / DISCOUNT',
+          data.premiumDiscountPercent == null
+              ? '—'
+              : '${data.premiumDiscountPercent! >= 0 ? '+' : ''}${data.premiumDiscountPercent!.toStringAsFixed(2)}%',
+          data.fundValue == null
+              ? 'Waiting for NAV'
+              : data.premiumDiscountPercent! < 0
+                  ? 'Below redemption NAV'
+                  : 'Above redemption NAV',
+        ),
+        _MetricCard('RSI 14 · 1D', _indicatorValue(indicators.rsi14), 'Wilder'),
+        _MetricCard('STOCH RSI · 1D', _indicatorValue(indicators.stochRsiK), 'K · 3,3'),
+        _MetricCard('MACD HIST · 1D', _indicatorValue(indicators.macdHistogram), '12,26,9'),
+        _MetricCard('CCI 20 · 1D', _indicatorValue(indicators.cci20), 'Typical price'),
+      ],
+    );
+  }
 }
 
 class _OfflineMetricGrid extends StatelessWidget {
@@ -341,6 +349,8 @@ class _EngineTile extends StatelessWidget {
         ),
       );
 }
+
+String _indicatorValue(double? value) => value == null ? '—' : value.toStringAsFixed(2);
 
 String _formatNumber(num value) {
   final raw = value.round().toString();
