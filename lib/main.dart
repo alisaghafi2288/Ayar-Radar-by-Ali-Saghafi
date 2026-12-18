@@ -229,6 +229,26 @@ class _MetricGrid extends StatelessWidget {
           _MetricCard('OFFICIAL CLOSE', _formatNumber(data.quote.close), 'Rahavard'),
           _MetricCard('DAILY CANDLES', data.dailyCandles.length.toString(), 'History received'),
           _MetricCard('TRADED VOLUME', _formatNumber(data.quote.volume), 'Latest quote session'),
+          _MetricCard(
+            'NAV REDEMPTION',
+            data.fundValue == null
+                ? '—'
+                : _formatNumber(data.fundValue!.redemptionPrice),
+            data.fundValue == null
+                ? 'Not reported'
+                : 'Rahavard · ${_dateTime(data.fundValue!.date)}',
+          ),
+          _MetricCard(
+            'PREMIUM / DISCOUNT',
+            data.premiumDiscountPercent == null
+                ? '—'
+                : '${data.premiumDiscountPercent! >= 0 ? '+' : ''}${data.premiumDiscountPercent!.toStringAsFixed(2)}%',
+            data.fundValue == null
+                ? 'Waiting for NAV'
+                : data.premiumDiscountPercent! < 0
+                    ? 'Below redemption NAV'
+                    : 'Above redemption NAV',
+          ),
         ],
       );
 }
