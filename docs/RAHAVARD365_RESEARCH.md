@@ -59,3 +59,13 @@ The initial overview-page request to `chart/light-bars` returned an empty data o
 - [ ] Determine whether longer history and intraday intervals are available through an authorized access tier.
 - [ ] Verify the active candle update mechanism and market-session freshness rules.
 - [ ] Add independent gold, FX, NAV and fund-composition sources before valuation and signal scoring.
+
+
+## Follow-up implementation (2026-12-18)
+
+- The Flutter client now validates quote OHLCV and daily-bar OHLCV, rejects malformed or duplicated/out-of-order bars, and records the local retrieval timestamp separately from the exchange timestamp.
+- The app reuses one HTTP client, refreshes the feed every 60 seconds while open, and refreshes on resume.
+- The latest quote is merged into the active daily candle only if its exchange timestamp is at least as new as the last daily bar. A stale quote cannot overwrite a newer candle.
+- The Tehran trading-date comparison uses UTC+03:30 and is independent of the phone's configured timezone.
+- Automated tests cover same-day active-bar updates, stale quote protection, and a newer trading-date quote.
+- This remains a daily timeframe feed. No 15m, 1h or 4h endpoint/schema has yet been confirmed, so those bars are not synthesized.
