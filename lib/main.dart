@@ -45,15 +45,26 @@ class _RadarHomePageState extends State<RadarHomePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _marketFuture = _client.fetchMarketData();
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 60),
-      (_) => _refresh(),
-    );
+    _startRefreshTimer();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+      _startRefreshTimer();
+    } else {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+    }
+  }
+
+  void _startRefreshTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _refresh(),
+    );
   }
 
   void _refresh() {
