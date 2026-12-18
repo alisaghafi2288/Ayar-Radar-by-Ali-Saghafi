@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import '../data/rahavard_ayar_client.dart';
 import 'technical_indicators.dart';
 
@@ -118,8 +116,9 @@ AyarSignal calculateAyarSignal(
     factors.add('CCI is below zero (-5)');
   }
 
+  final startIndex = candles.length > 20 ? candles.length - 20 : 0;
   final recentCloses = candles
-      .skip(math.max(0, candles.length - 20))
+      .skip(startIndex)
       .map((candle) => candle.close)
       .toList();
   final sma20 = recentCloses.reduce((a, b) => a + b) / recentCloses.length;
@@ -133,7 +132,7 @@ AyarSignal calculateAyarSignal(
     factors.add('Latest daily close equals SMA20 (0)');
   }
 
-  final buyScore = score.clamp(0, 100);
+  final buyScore = score.clamp(0, 100).toInt();
   final sellScore = 100 - buyScore;
   final direction = !fresh
       ? AyarSignalDirection.wait
