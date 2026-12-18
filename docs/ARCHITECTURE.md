@@ -41,3 +41,11 @@ Rahavard's public product descriptions advertise live market quotes, order-book 
 - The daily active candle is updated from the latest quote only when the quote timestamp is not older than the latest bar. A quote from a newer Tehran calendar date creates a new active daily bar.
 - The adapter does not generate 15m/1h/4h bars from daily bars. Those timeframes remain unavailable until a genuine intraday feed is verified.
 - Signal Radar remains disabled. No buy/sell signal is emitted from incomplete inputs.
+
+## Fund NAV and premium/discount
+- The public asset payload includes a `fund_values` array with date, bid price, redemption price, statistical price, total NAV, and units.
+- The adapter selects the newest dated record with a positive `redemption_price`; it does not treat `nav: 0` as a valid total NAV.
+- Market premium/discount is calculated as `(real_close / redemption_price - 1) × 100`. The dashboard labels the benchmark explicitly as redemption NAV.
+- On the captured 2026-12-16 payload, real close was 671,841 and redemption price was 680,176, implying approximately -1.23% versus redemption NAV. These are historical capture values, not today's quote.
+- When the total NAV field is positive, total NAV divided by units is retained as a separate cross-check; it is not substituted for the published redemption price.
+- Gold spot, FX, and full portfolio composition are still not verified. The dashboard therefore does not calculate theoretical gold-backed fair value yet.
