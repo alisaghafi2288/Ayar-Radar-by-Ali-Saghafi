@@ -36,7 +36,7 @@ jobs:
           text = manifest.read_text()
           permission = '    <uses-permission android:name="android.permission.INTERNET"/>'
           if "android.permission.INTERNET" not in text:
-              text = text.replace("<application", permission + "\\n    <application", 1)
+              text = text.replace("<application", permission + "\n    <application", 1)
               manifest.write_text(text)
           assert "android.permission.INTERNET" in manifest.read_text()
           print("Android INTERNET permission verified.")
