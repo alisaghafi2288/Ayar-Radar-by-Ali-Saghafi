@@ -1,6 +1,11 @@
 name: Inspect public Rahavard Ayar data
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-rahavard.yml"
+      - "scripts/inspect_rahavard_public.py"
   schedule:
     - cron: "23 5 * * 1"
 
