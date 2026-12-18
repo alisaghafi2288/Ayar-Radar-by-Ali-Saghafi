@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -73,18 +75,47 @@ class RahavardAyarClient {
     Map<String, String>? query,
   }) async {
     final uri = Uri.https(_host, path, query);
-    final response = await _http
-        .get(uri, headers: const {'Accept': 'application/json'})
-        .timeout(const Duration(seconds: 20));
+    Object? lastNetworkError;
 
-    if (response.statusCode != 200) {
-      throw RahavardHttpException(response.statusCode, path);
+    // Retry transient resolver, socket and timeout failures. This does not
+    // disguise a persistent DNS failure: after the final attempt the original
+    // cause and the failing endpoint are surfaced to the UI.
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        final response = await _http
+            .get(uri, headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'AyarRadar/0.1 (Flutter)',
+            })
+            .timeout(const Duration(seconds: 15));
+
+        if (response.statusCode >= 500 && attempt < 3) {
+          await Future<void>.delayed(Duration(milliseconds: 600 * attempt));
+          continue;
+        }
+        if (response.statusCode != 200) {
+          throw RahavardHttpException(response.statusCode, path);
+        }
+
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is! Map) {
+          throw const FormatException('Rahavard response is not a JSON object.');
+        }
+        return Map<String, dynamic>.from(decoded);
+      } on SocketException catch (error) {
+        lastNetworkError = error;
+      } on TimeoutException catch (error) {
+        lastNetworkError = error;
+      } on http.ClientException catch (error) {
+        lastNetworkError = error;
+      }
+
+      if (attempt < 3) {
+        await Future<void>.delayed(Duration(milliseconds: 600 * attempt));
+      }
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    if (decoded is! Map) {
-      throw const FormatException('Rahavard response is not a JSON object.');
-    }
-    return Map<String, dynamic>.from(decoded);
+
+    throw RahavardConnectionException(path, 3, lastNetworkError);
   }
 
   static Map<String, dynamic> _asMap(dynamic value) {
@@ -93,6 +124,18 @@ class RahavardAyarClient {
   }
 
   void close() => _http.close();
+}
+
+class RahavardConnectionException implements Exception {
+  const RahavardConnectionException(this.path, this.attempts, this.cause);
+
+  final String path;
+  final int attempts;
+  final Object? cause;
+
+  @override
+  String toString() =>
+      'Rahavard connection failed after $attempts attempts for $path: $cause';
 }
 
 class RahavardHttpException implements Exception {

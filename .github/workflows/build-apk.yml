@@ -7,6 +7,12 @@ on:
       - "test/**"
       - "pubspec.yaml"
       - ".github/workflows/build-apk.yml"
+  pull_request:
+    paths:
+      - "lib/**"
+      - "test/**"
+      - "pubspec.yaml"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -22,6 +28,19 @@ jobs:
           channel: stable
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --org com.alisaghafi --project-name ayar_radar .
+      - name: Verify Android internet permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          permission = '    <uses-permission android:name="android.permission.INTERNET"/>'
+          if "android.permission.INTERNET" not in text:
+              text = text.replace("<application", permission + "\n    <application", 1)
+              manifest.write_text(text)
+          assert "android.permission.INTERNET" in manifest.read_text()
+          print("Android INTERNET permission verified.")
+          PY
       - name: Resolve packages
         run: flutter pub get
       - name: Analyze

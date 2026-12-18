@@ -28,3 +28,27 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Generate Android platform scaffold
+        run: flutter create --platforms=android --org com.alisaghafi --project-name ayar_radar .
+      - name: Verify Android internet permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permission = '    <uses-permission android:name="android.permission.INTERNET"/>'
+          if "android.permission.INTERNET" not in content:
+              content = content.replace("<application", permission + "\n    <application", 1)
+              manifest.write_text(content)
+          assert "android.permission.INTERNET" in manifest.read_text()
+          print("Android INTERNET permission verified.")
+          PY
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayar-radar-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
