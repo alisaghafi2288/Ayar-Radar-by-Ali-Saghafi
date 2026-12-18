@@ -44,6 +44,92 @@ void main() {
       expect(candle.volume, 55660888);
     });
 
+
+    test('updates the active daily candle with a newer same-day quote', () {
+      final original = AyarCandle(
+        time: DateTime.parse('2026-12-16T14:30:00Z'),
+        open: 675540,
+        high: 679999,
+        low: 667500,
+        close: 670000,
+        volume: 50000000,
+      );
+      final quote = AyarQuote(
+        close: 671700,
+        realClose: 671841,
+        open: 675540,
+        high: 681000,
+        low: 666000,
+        volume: 55660888,
+        tradeCount: 59057,
+        timestamp: DateTime.parse('2026-12-16T14:31:00Z'),
+        instrumentState: 'مجاز',
+      );
+
+      final merged = mergeLatestQuoteIntoDailyBars([original], quote);
+
+      expect(merged, hasLength(1));
+      expect(merged.single.close, 671841);
+      expect(merged.single.high, 681000);
+      expect(merged.single.low, 666000);
+      expect(merged.single.volume, 55660888);
+    });
+
+    test('does not overwrite a newer candle with an older quote', () {
+      final original = AyarCandle(
+        time: DateTime.parse('2026-12-16T14:30:00Z'),
+        open: 675540,
+        high: 679999,
+        low: 667500,
+        close: 671841,
+        volume: 55660888,
+      );
+      final olderQuote = AyarQuote(
+        close: 671700,
+        realClose: 671700,
+        open: 675540,
+        high: 679000,
+        low: 668000,
+        volume: 50000000,
+        tradeCount: 100,
+        timestamp: DateTime.parse('2026-12-16T14:00:00Z'),
+        instrumentState: 'مجاز',
+      );
+
+      final merged = mergeLatestQuoteIntoDailyBars([original], olderQuote);
+
+      expect(merged.single.close, 671841);
+      expect(merged.single.high, 679999);
+    });
+
+    test('appends a newer trading-date quote as the active daily candle', () {
+      final previous = AyarCandle(
+        time: DateTime.parse('2026-12-16T14:30:00Z'),
+        open: 675540,
+        high: 679999,
+        low: 667500,
+        close: 671841,
+        volume: 55660888,
+      );
+      final quote = AyarQuote(
+        close: 672000,
+        realClose: 672100,
+        open: 671900,
+        high: 673000,
+        low: 670500,
+        volume: 1000000,
+        tradeCount: 500,
+        timestamp: DateTime.parse('2026-12-17T10:00:00Z'),
+        instrumentState: 'مجاز',
+      );
+
+      final merged = mergeLatestQuoteIntoDailyBars([previous], quote);
+
+      expect(merged, hasLength(2));
+      expect(merged.last.close, 672100);
+      expect(merged.last.time, quote.timestamp);
+    });
+
     test('rejects malformed OHLC candles', () {
       expect(
         () => AyarCandle.fromJson({
