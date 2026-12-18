@@ -49,3 +49,17 @@ Rahavard's public product descriptions advertise live market quotes, order-book 
 - On the captured 2026-12-16 payload, real close was 671,841 and redemption price was 680,176, implying approximately -1.23% versus redemption NAV. These are historical capture values, not today's quote.
 - When the total NAV field is positive, total NAV divided by units is retained as a separate cross-check; it is not substituted for the published redemption price.
 - Gold spot, FX, and full portfolio composition are still not verified. The dashboard therefore does not calculate theoretical gold-backed fair value yet.
+
+## Daily indicator engine
+- RSI(14) uses Wilder smoothing.
+- Stoch RSI uses a 14-period RSI range with 3-period %K and 3-period %D smoothing.
+- MACD uses EMA(12), EMA(26), and signal EMA(9).
+- CCI uses 20-period typical price and mean deviation.
+- Indicators return null until their full warm-up window exists; no missing values are fabricated.
+- These calculations currently run on verified 1D bars only. They are not labeled as 15m/1h/4h values.
+
+## Intraday access boundary
+- The public Next.js route bundle for /asset/[id]/chart sets needLogin = true and dynamically loads the legacy chart component only when its login/access condition is met.
+- The anonymous page reports is_domestic_ip: false from Rahavard's IP-check endpoint and displays a prompt to disable VPN. This environment-specific response is recorded as an access limitation, not a reason to bypass it.
+- Rahavard's public license payload advertises chart_updater.interval = 10, but this is a UI/license setting, not proof that an anonymous API can provide live 10-second candles.
+- No intraday endpoint or response schema has been verified. Do not invent 15m/1h/4h candles or bypass account/geographic restrictions.
