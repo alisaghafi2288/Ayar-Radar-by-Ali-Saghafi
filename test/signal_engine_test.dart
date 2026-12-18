@@ -49,7 +49,7 @@ void main() {
       expect(signal.sellScore, 100 - signal.buyScore);
     });
 
-    test('can identify a bearish daily setup from falling candles', () {
+    test('can identify a bearish daily setup from declining daily prices', () {
       final signal = calculateAyarSignal(
         marketWith(candles(rising: true), quoteAge: const Duration(minutes: 5)),
       );
