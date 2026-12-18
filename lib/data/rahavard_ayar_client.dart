@@ -32,6 +32,23 @@ class RahavardAyarClient {
     }
 
     final quote = AyarQuote.fromJson(assetData);
+    final rawFundValues = assetData['fund_values'];
+    final fundValues = rawFundValues is List
+        ? rawFundValues
+            .whereType<Map>()
+            .map((item) => AyarFundValue.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList()
+        : <AyarFundValue>[];
+    fundValues.sort((a, b) => b.date.compareTo(a.date));
+    AyarFundValue? latestFundValue;
+    for (final value in fundValues) {
+      if (value.redemptionPrice > 0) {
+        latestFundValue = value;
+        break;
+      }
+    }
     final candles = chartData
         .whereType<Map>()
         .map((item) => AyarCandle.fromJson(Map<String, dynamic>.from(item)))
@@ -46,6 +63,7 @@ class RahavardAyarClient {
     return AyarMarketData(
       quote: quote,
       dailyCandles: mergeLatestQuoteIntoDailyBars(candles, quote),
+      fundValue: latestFundValue,
       retrievedAt: DateTime.now().toUtc(),
     );
   }
@@ -211,15 +229,53 @@ class AyarCandle {
       );
 }
 
+class AyarFundValue {
+  const AyarFundValue({
+    required this.date,
+    required this.bidPrice,
+    required this.redemptionPrice,
+    required this.statisticalPrice,
+    required this.totalNav,
+    required this.units,
+  });
+
+  final DateTime date;
+  final double bidPrice;
+  final double redemptionPrice;
+  final double statisticalPrice;
+  final double totalNav;
+  final int units;
+
+  double? get perUnitNavFromAssets =>
+      totalNav > 0 && units > 0 ? totalNav / units : null;
+
+  factory AyarFundValue.fromJson(Map<String, dynamic> json) {
+    final rawDate = json['date'];
+    if (rawDate is! String || rawDate.isEmpty) {
+      throw const FormatException('Fund valuation date is missing.');
+    }
+    return AyarFundValue(
+      date: DateTime.parse(rawDate).toUtc(),
+      bidPrice: _number(json['bid_price']),
+      redemptionPrice: _number(json['redemption_price']),
+      statisticalPrice: _number(json['statistical_price']),
+      totalNav: _number(json['nav']),
+      units: _number(json['units']).round(),
+    );
+  }
+}
+
 class AyarMarketData {
   const AyarMarketData({
     required this.quote,
     required this.dailyCandles,
+    required this.fundValue,
     required this.retrievedAt,
   });
 
   final AyarQuote quote;
   final List<AyarCandle> dailyCandles;
+  final AyarFundValue? fundValue;
   final DateTime retrievedAt;
 
   DateTime get latestCandleTime => dailyCandles.last.time;
@@ -227,6 +283,12 @@ class AyarMarketData {
   Duration get quoteAge => retrievedAt.difference(quote.timestamp);
 
   bool get quoteIsFromFuture => quote.timestamp.isAfter(retrievedAt.add(const Duration(minutes: 2)));
+
+  double? get premiumDiscountPercent {
+    final nav = fundValue?.redemptionPrice ?? 0;
+    if (nav <= 0) return null;
+    return (quote.realClose / nav - 1) * 100;
+  }
 
   /// True only when the quote's exchange timestamp is on the latest candle's
   /// Tehran trading date. Tehran's calendar date is evaluated at UTC+03:30,
