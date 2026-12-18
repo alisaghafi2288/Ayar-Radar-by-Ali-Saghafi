@@ -130,6 +130,49 @@ void main() {
       expect(merged.last.time, quote.timestamp);
     });
 
+
+    test('parses fund redemption NAV and calculates premium or discount', () {
+      final fundValue = AyarFundValue.fromJson({
+        'date': '2026-12-16T00:00:00+03:30',
+        'bid_price': 683279,
+        'redemption_price': 680176,
+        'statistical_price': 664690,
+        'nav': 0,
+        'units': 5388238182,
+      });
+      final quote = AyarQuote(
+        close: 671709,
+        realClose: 671841,
+        open: 675540,
+        high: 679999,
+        low: 667500,
+        volume: 55660888,
+        tradeCount: 59057,
+        timestamp: DateTime.parse('2026-12-16T14:30:00Z'),
+        instrumentState: 'مجاز',
+      );
+      final data = AyarMarketData(
+        quote: quote,
+        dailyCandles: [
+          AyarCandle(
+            time: DateTime.parse('2026-12-16T14:30:00Z'),
+            open: 675540,
+            high: 679999,
+            low: 667500,
+            close: 671841,
+            volume: 55660888,
+          ),
+        ],
+        fundValue: fundValue,
+        retrievedAt: DateTime.parse('2026-12-18T10:00:00Z'),
+      );
+
+      expect(fundValue.redemptionPrice, 680176);
+      expect(fundValue.units, 5388238182);
+      expect(fundValue.perUnitNavFromAssets, isNull);
+      expect(data.premiumDiscountPercent, closeTo(-1.225, 0.01));
+    });
+
     test('rejects malformed OHLC candles', () {
       expect(
         () => AyarCandle.fromJson({
