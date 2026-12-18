@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -124,6 +125,10 @@ class _RadarHomePageState extends State<RadarHomePage>
                   _MetricGrid(data: data)
                 else
                   _OfflineMetricGrid(loading: loading),
+                if (data != null) ...[
+                  const SizedBox(height: 16),
+                  _DailyCandleChart(candles: data.dailyCandles),
+                ],
                 const SizedBox(height: 20),
                 const _SectionTitle('ANALYSIS ENGINES'),
                 const SizedBox(height: 8),
@@ -163,6 +168,147 @@ class _RadarHomePageState extends State<RadarHomePage>
           },
         ),
       );
+}
+
+
+class _DailyCandleChart extends StatelessWidget {
+  const _DailyCandleChart({required this.candles});
+
+  final List<AyarCandle> candles;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    'AYAR DAILY CANDLES',
+                    style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.7),
+                  ),
+                  const Spacer(),
+                  const Chip(label: Text('1D')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 230,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _CandleChartPainter(candles),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Latest daily bar: ${_dateTime(candles.last.time)} · Tehran time',
+                style: const TextStyle(color: Colors.white60, fontSize: 11),
+              ),
+              const Text(
+                'The final candle is updated from the latest quote only when its timestamp is newer.',
+                style: TextStyle(color: Colors.white54, fontSize: 10),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _CandleChartPainter extends CustomPainter {
+  const _CandleChartPainter(this.candles);
+
+  final List<AyarCandle> candles;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (candles.isEmpty || size.width <= 60 || size.height <= 30) return;
+
+    const left = 4.0;
+    const right = 54.0;
+    const top = 10.0;
+    const bottom = 22.0;
+    final plot = Rect.fromLTRB(
+      left,
+      top,
+      size.width - right,
+      size.height - bottom,
+    );
+    final lows = candles.map((c) => c.low);
+    final highs = candles.map((c) => c.high);
+    var minPrice = lows.reduce(math.min);
+    var maxPrice = highs.reduce(math.max);
+    if (maxPrice <= minPrice) {
+      minPrice -= 1;
+      maxPrice += 1;
+    }
+    final range = maxPrice - minPrice;
+
+    double yFor(double price) =>
+        plot.bottom - ((price - minPrice) / range) * plot.height;
+
+    final gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.10)
+      ..strokeWidth = 1;
+    final labelStyle = const TextStyle(
+      color: Colors.white54,
+      fontSize: 9,
+    );
+
+    for (var i = 0; i <= 4; i++) {
+      final y = plot.top + (plot.height * i / 4);
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), gridPaint);
+      final value = maxPrice - (range * i / 4);
+      final text = TextPainter(
+        text: TextSpan(text: value.toStringAsFixed(0), style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: right - 4);
+      text.paint(canvas, Offset(plot.right + 5, y - text.height / 2));
+    }
+
+    final step = plot.width / candles.length;
+    final bodyWidth = math.max(1.2, math.min(7.0, step * 0.66));
+    for (var i = 0; i < candles.length; i++) {
+      final candle = candles[i];
+      final x = plot.left + step * (i + 0.5);
+      final rising = candle.close >= candle.open;
+      final color = rising ? const Color(0xFF35C98A) : const Color(0xFFEF6464);
+      final wickPaint = Paint()
+        ..color = color
+        ..strokeWidth = i == candles.length - 1 ? 1.8 : 1.0;
+      canvas.drawLine(
+        Offset(x, yFor(candle.high)),
+        Offset(x, yFor(candle.low)),
+        wickPaint,
+      );
+
+      final openY = yFor(candle.open);
+      final closeY = yFor(candle.close);
+      final body = Rect.fromLTRB(
+        x - bodyWidth / 2,
+        math.min(openY, closeY),
+        x + bodyWidth / 2,
+        math.max(openY, closeY) == math.min(openY, closeY)
+            ? math.min(openY, closeY) + 1.2
+            : math.max(openY, closeY),
+      );
+      final bodyPaint = Paint()..color = color;
+      canvas.drawRect(body, bodyPaint);
+
+      if (i == candles.length - 1) {
+        final outline = Paint()
+          ..color = const Color(0xFFD6A84F)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2;
+        canvas.drawRect(body.inflate(1.4), outline);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CandleChartPainter oldDelegate) =>
+      !identical(oldDelegate.candles, candles);
 }
 
 class _StatusPanel extends StatelessWidget {
