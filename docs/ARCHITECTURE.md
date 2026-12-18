@@ -2,7 +2,7 @@
 
 ## Layers
 - **Requested primary market-data source:** Rahavard 365 asset page for Ayar: https://rahavard365.com/asset/4475/%D8%B9%DB%8C%D8%A7%D8%B1 . Rahavard asset identifier: `4475`. Do not confuse this page identifier with a TSETMC `insCode`.
-- **Rahavard integration status:** the public page is JavaScript-rendered; the browser-readable response currently exposes only a minimal shell, not the quote/chart payload. No documented public Rahavard API endpoint or response schema has been verified yet. Do not invent endpoint paths, parse placeholder HTML as market data, or display simulated prices. Next step is to capture the actual browser network requests for this asset page from a permitted session and confirm authentication/access requirements.
+- **Rahavard integration status:** an anonymous GitHub Actions Chromium capture verified HTTP 200 responses and JSON schemas for `/api/v2/asset/4475` (quote snapshot) and `/api/v2/chart/light-bars?symbol=exchange.asset:4475:real_close` (101 daily bars on the dedicated chart route). These endpoints are undocumented and observed data may be delayed; they are not a supported API guarantee. The adapter sends no credentials. It must not bypass login, subscription or geographic restrictions.
 - **No silent provider substitution:** TSETMC may be used only as a separately identified diagnostic/optional provider after explicit product decision. It must not silently replace Rahavard data in the UI.
 - Record provider, asset ID, exchange timestamp, retrieval timestamp, entitlement/access state and validity for every observation.
 - **Market domain:** normalized instruments, quotes and OHLC candles. Store timestamps in UTC.
@@ -22,14 +22,22 @@
 
 ## Implementation order
 1. [x] Identify the requested Rahavard Ayar asset page and page identifier `4475`.
-2. [ ] Capture and document actual Rahavard quote/chart network requests and response schemas from an authorized browser session.
-3. [ ] Verify whether the chart history and intraday feed are accessible without login or require an account/plan.
-4. [ ] Implement a Rahavard adapter only after endpoint and schema verification.
-5. [ ] Normalize OHLC data and test active-candle updates.
-6. [ ] Add indicator calculations and reference tests.
-7. [ ] Verify the fund valuation model against official fund data.
+2. [x] Capture public Rahavard quote and daily-candle response schemas anonymously.
+3. [ ] Verify longer chart history and intraday feed access under permitted account terms.
+4. [x] Implement read-only quote and daily-candle adapter for the observed public responses.
+5. [x] Normalize OHLC data, validate chronology, and update the active daily candle only when the quote timestamp is newer.
+6. [ ] Verify indicator calculations against independent reference fixtures.
+7. [ ] Verify the fund valuation model against official NAV and portfolio reports.
 8. [ ] Implement Elliott candidate generation and rule validation.
 9. [ ] Add explainable scoring, risk controls and backtesting.
 
 ## Research note
 Rahavard's public product descriptions advertise live market quotes, order-book data and technical charts. That does not, by itself, establish a public developer API. A third-party open-source market-map reader uses browser automation (Selenium) to read rendered page elements, which is evidence of a browser-rendered interface, not proof of a supported API for this asset page. See the project research notes in `docs/RAHAVARD365_RESEARCH.md`.
+
+
+## Current data-refresh behavior
+- The Flutter dashboard refreshes the Rahavard quote and daily-bars request every 60 seconds while open, and refreshes again when the app resumes.
+- The UI displays the exchange timestamp separately from the local retrieval timestamp. A recent retrieval does not mean the underlying exchange quote is live.
+- The daily active candle is updated from the latest quote only when the quote timestamp is not older than the latest bar. A quote from a newer Tehran calendar date creates a new active daily bar.
+- The adapter does not generate 15m/1h/4h bars from daily bars. Those timeframes remain unavailable until a genuine intraday feed is verified.
+- Signal Radar remains disabled. No buy/sell signal is emitted from incomplete inputs.
