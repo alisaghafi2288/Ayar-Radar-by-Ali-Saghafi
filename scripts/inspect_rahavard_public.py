@@ -136,6 +136,23 @@ async def main() -> None:
                         "status": runtime_response.status,
                         "contexts": {},
                     }
+                    chunk_match = re.search(r'7926:"([^"]+)"', runtime_source)
+                    if chunk_match:
+                        lazy_chunk_url = (
+                            "https://rahavard365.com/_next/static/chunks/7926."
+                            + chunk_match.group(1) + ".js"
+                        )
+                        try:
+                            lazy_response = await context.request.get(lazy_chunk_url, timeout=30000)
+                            lazy_source = await lazy_response.text()
+                            lazy_chunk_findings = {
+                                "url": safe_url(lazy_chunk_url),
+                                "status": lazy_response.status,
+                                "length": len(lazy_source),
+                                "source_preview": lazy_source[:12000],
+                            }
+                        except Exception as exc:
+                            lazy_chunk_findings = {"error": "lazy chunk fetch failed: " + type(exc).__name__}
                     for needle in ("7926", "11045", "47926"):
                         positions = []
                         start = 0
@@ -186,6 +203,9 @@ async def main() -> None:
             )
             (OUT / "webpack_runtime_findings.json").write_text(
                 json.dumps(runtime_findings, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            (OUT / "chart_lazy_chunk_findings.json").write_text(
+                json.dumps(lazy_chunk_findings, ensure_ascii=False, indent=2), encoding="utf-8"
             )
             (OUT / "chart_links.json").write_text(
                 json.dumps(chart_links[:30], ensure_ascii=False, indent=2), encoding="utf-8"
