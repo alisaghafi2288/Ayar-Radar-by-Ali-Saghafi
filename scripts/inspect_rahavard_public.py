@@ -122,6 +122,32 @@ async def main() -> None:
                 (OUT / "chart_page_text.txt").write_text(chart_text[:20000], encoding="utf-8")
             except Exception as exc:
                 failures.append("chart-route: " + type(exc).__name__)
+            runtime_findings = {}
+            runtime_urls = [
+                item["url"] for item in script_findings
+                if "/webpack-" in item.get("url", "")
+            ]
+            if runtime_urls:
+                try:
+                    runtime_response = await context.request.get(runtime_urls[0], timeout=30000)
+                    runtime_source = await runtime_response.text()
+                    runtime_findings = {
+                        "url": safe_url(runtime_urls[0]),
+                        "status": runtime_response.status,
+                        "contexts": {},
+                    }
+                    for needle in ("7926", "11045", "47926"):
+                        positions = []
+                        start = 0
+                        while len(positions) < 8:
+                            found = runtime_source.find(needle, start)
+                            if found < 0:
+                                break
+                            positions.append(runtime_source[max(0, found-180):found+240])
+                            start = found + len(needle)
+                        runtime_findings["contexts"][needle] = positions
+                except Exception as exc:
+                    runtime_findings = {"error": "runtime fetch failed: " + type(exc).__name__}
             if manifest_chart_chunk:
                 chunk_url = "https://rahavard365.com/_next/" + manifest_chart_chunk
                 try:
@@ -157,6 +183,9 @@ async def main() -> None:
                 chart_chunk_findings = {"error": "Chart chunk path not found in Next.js build manifest."}
             (OUT / "chart_chunk_findings.json").write_text(
                 json.dumps(chart_chunk_findings, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            (OUT / "webpack_runtime_findings.json").write_text(
+                json.dumps(runtime_findings, ensure_ascii=False, indent=2), encoding="utf-8"
             )
             (OUT / "chart_links.json").write_text(
                 json.dumps(chart_links[:30], ensure_ascii=False, indent=2), encoding="utf-8"
