@@ -23,8 +23,20 @@ AyarMarketData marketWith(List<AyarCandle> candles, {required Duration quoteAge}
   );
 }
 
-List<AyarCandle> candles({required bool rising}) => List.generate(100, (i) {
-      final close = rising ? 500.0 - i : 500.0 + i;
+List<AyarCandle> risingCandles() => List.generate(100, (i) {
+      final close = 500.0 + i;
+      return AyarCandle(
+        time: DateTime.utc(2026, 9, 1).add(Duration(days: i)),
+        open: close,
+        high: close + 1,
+        low: close - 1,
+        close: close,
+        volume: 1000,
+      );
+    });
+
+List<AyarCandle> acceleratingDeclineCandles() => List.generate(100, (i) {
+      final close = 2000.0 - (i * i * 0.2);
       return AyarCandle(
         time: DateTime.utc(2026, 9, 1).add(Duration(days: i)),
         open: close,
@@ -39,7 +51,7 @@ void main() {
   group('Ayar signal radar', () {
     test('suppresses a signal when the exchange quote is stale', () {
       final signal = calculateAyarSignal(
-        marketWith(candles(rising: true), quoteAge: const Duration(hours: 44)),
+        marketWith(risingCandles(), quoteAge: const Duration(hours: 44)),
       );
 
       expect(signal.direction, AyarSignalDirection.wait);
@@ -49,9 +61,12 @@ void main() {
       expect(signal.sellScore, 100 - signal.buyScore);
     });
 
-    test('can identify a bearish daily setup from declining daily prices', () {
+    test('can identify a bearish daily setup from accelerating declines', () {
       final signal = calculateAyarSignal(
-        marketWith(candles(rising: true), quoteAge: const Duration(minutes: 5)),
+        marketWith(
+          acceleratingDeclineCandles(),
+          quoteAge: const Duration(minutes: 5),
+        ),
       );
 
       expect(signal.isFresh, isTrue);
@@ -61,7 +76,7 @@ void main() {
     });
 
     test('does not score when daily history is insufficient', () {
-      final shortHistory = candles(rising: false).take(20).toList();
+      final shortHistory = risingCandles().take(20).toList();
       final signal = calculateAyarSignal(
         marketWith(shortHistory, quoteAge: const Duration(minutes: 5)),
       );
