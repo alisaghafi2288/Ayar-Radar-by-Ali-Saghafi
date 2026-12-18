@@ -10,7 +10,7 @@ A Flutter research and technical-analysis dashboard for the Ayar Gold Fund (عی
 - 60-second refresh while the app is open; polling pauses in the background and refreshes on resume.
 - Daily active-candle update: a newer quote updates the latest daily candle in place, or creates a new daily candle when a newer Tehran trading date appears. Older quotes cannot overwrite newer bars.
 - Daily candlestick chart with the newest candle highlighted.
-- Daily RSI(14), Stoch RSI(14,3,3), MACD(12,26,9), and CCI(20).
+- Daily RSI(14), Stoch RSI(14,3,3), MACD(12,26,9), and CCI(20).\n- Explainable daily signal radar with BUY / WAIT / SELL, separate buy/sell scores, factor-by-factor reasons, and a 75/25 threshold.\n- Automatic NO TRADE / WAIT suppression when the quote is older than 36 hours, future-dated, or required history is incomplete.\n- Flutter CI runs formatting, analyzer, unit/widget tests, and builds a release APK artifact.
 - Flutter analyzer and automated unit/widget tests run in GitHub Actions.
 
 ## Data limitations
@@ -18,7 +18,7 @@ A Flutter research and technical-analysis dashboard for the Ayar Gold Fund (عی
 - Rahavard's chart page requires login; the anonymous browser session also received a non-domestic IP indication. Do not bypass login, subscription or geographic restrictions.
 - The observed Rahavard endpoints are undocumented and may change. The quote timestamp is authoritative for data age; a recent app refresh does not prove that the underlying quote is live.
 - The dashboard does not yet calculate theoretical gold-backed NAV because live gold, FX and current fund-portfolio composition feeds have not been independently verified.
-- Elliott Wave analysis and trade signals remain disabled until sufficient multi-timeframe data and validated risk rules are available.
+- The first signal engine is explicitly daily-only and rules-based; it is not a multi-timeframe or Elliott-confirmed trade recommendation. It suppresses signals on stale data. Backtesting and independent validation are still required before relying on it with real money.
 
 ## Run locally
 Requires Flutter SDK:
