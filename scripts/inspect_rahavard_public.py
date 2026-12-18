@@ -100,7 +100,7 @@ async def main() -> None:
 
         page.on("response", on_response)
         try:
-            await page.goto(TARGET, wait_until="domcontentloaded", timeout=60000)
+            await page.goto(TARGET, wait_until="commit", timeout=60000)
             await page.wait_for_timeout(15000)
             # A small scroll can trigger lazy-loaded chart resources.
             await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -116,7 +116,7 @@ async def main() -> None:
             else:
                 chart_url = TARGET.split("/عیار")[0] + "/chart"
             try:
-                await page.goto(chart_url, wait_until="domcontentloaded", timeout=45000)
+                await page.goto(chart_url, wait_until="commit", timeout=45000)
                 await page.wait_for_timeout(12000)
                 chart_text = await page.locator("body").inner_text(timeout=10000)
                 (OUT / "chart_page_text.txt").write_text(chart_text[:20000], encoding="utf-8")
