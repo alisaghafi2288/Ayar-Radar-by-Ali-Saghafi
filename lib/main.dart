@@ -1,6 +1,5 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -237,8 +236,8 @@ class _CandleChartPainter extends CustomPainter {
     );
     final lows = candles.map((c) => c.low);
     final highs = candles.map((c) => c.high);
-    var minPrice = lows.reduce(math.min);
-    var maxPrice = highs.reduce(math.max);
+    var minPrice = lows.reduce((a, b) => a < b ? a : b);
+    var maxPrice = highs.reduce((a, b) => a > b ? a : b);
     if (maxPrice <= minPrice) {
       minPrice -= 1;
       maxPrice += 1;
@@ -268,7 +267,12 @@ class _CandleChartPainter extends CustomPainter {
     }
 
     final step = plot.width / candles.length;
-    final bodyWidth = math.max(1.2, math.min(7.0, step * 0.66));
+    final proposedBodyWidth = step * 0.66;
+    final bodyWidth = proposedBodyWidth < 1.2
+        ? 1.2
+        : proposedBodyWidth > 7.0
+            ? 7.0
+            : proposedBodyWidth;
     for (var i = 0; i < candles.length; i++) {
       final candle = candles[i];
       final x = plot.left + step * (i + 0.5);
@@ -285,13 +289,13 @@ class _CandleChartPainter extends CustomPainter {
 
       final openY = yFor(candle.open);
       final closeY = yFor(candle.close);
+      final upperY = openY < closeY ? openY : closeY;
+      final lowerY = openY > closeY ? openY : closeY;
       final body = Rect.fromLTRB(
         x - bodyWidth / 2,
-        math.min(openY, closeY),
+        upperY,
         x + bodyWidth / 2,
-        math.max(openY, closeY) == math.min(openY, closeY)
-            ? math.min(openY, closeY) + 1.2
-            : math.max(openY, closeY),
+        lowerY == upperY ? upperY + 1.2 : lowerY,
       );
       final bodyPaint = Paint()..color = color;
       canvas.drawRect(body, bodyPaint);
