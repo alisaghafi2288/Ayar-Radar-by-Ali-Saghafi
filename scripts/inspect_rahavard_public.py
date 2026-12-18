@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Inspect publicly accessible Rahavard Ayar page responses without credentials.
+
+This diagnostic intentionally starts an anonymous browser context. It never reads,
+stores, or uploads cookies, local storage, request headers, or authentication data.
+"""
+import asyncio
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from playwright.async_api import async_playwright
+
+TARGET = "https://rahavard365.com/asset/4475/%D8%B9%DB%8C%D8%A7%D8%B1"
+OUT = Path("rahavard_capture")
+MAX_BODY = 1_500_000
+SECRET_KEYS = re.compile(r"(token|auth|session|cookie|secret|signature|api.?key|password)", re.I)
+
+
+def safe_url(raw: str) -> str:
+    parts = urlsplit(raw)
+    query = [(k, "[REDACTED]" if SECRET_KEYS.search(k) else v)
+             for k, v in parse_qsl(parts.query, keep_blank_values=True)]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+
+
+async def main() -> None:
+    OUT.mkdir(exist_ok=True)
+    records: list[dict] = []
+    failures: list[str] = []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        # Fresh anonymous context: no user account, cookies, or stored credentials.
+        context = await browser.new_context(
+            viewport={"width": 1440, "height": 1000},
+            locale="fa-IR",
+            timezone_id="Asia/Tehran",
+        )
+        page = await context.new_page()
+
+        async def on_response(response):
+            try:
+                parts = urlsplit(response.url)
+                host = (parts.hostname or "").lower()
+                if not (host == "rahavard365.com" or host.endswith(".rahavard365.com")):
+                    return
+                headers = await response.all_headers()
+                content_type = headers.get("content-type", "")
+                item = {
+                    "url": safe_url(response.url),
+                    "status": response.status,
+                    "content_type": content_type,
+                    "resource_type": response.request.resource_type,
+                }
+                if ("json" in content_type.lower() or "text/plain" in content_type.lower()) and len(records) < 100:
+                    body = await response.body()
+                    if len(body) <= MAX_BODY:
+                        decoded = body.decode("utf-8", errors="replace")
+                        try:
+                            item["json"] = json.loads(decoded)
+                        except json.JSONDecodeError:
+                            item["text_preview"] = decoded[:4000]
+                        records.append(item)
+                    else:
+                        item["body_omitted"] = "over size limit"
+                        records.append(item)
+                else:
+                    records.append(item)
+            except Exception as exc:
+                failures.append(type(exc).__name__)
+
+        page.on("response", on_response)
+        try:
+            await page.goto(TARGET, wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_timeout(15000)
+            # A small scroll can trigger lazy-loaded chart resources.
+            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            await page.wait_for_timeout(5000)
+            dom = await page.locator("body").inner_text(timeout=10000)
+            (OUT / "page_text.txt").write_text(dom[:30000], encoding="utf-8")
+            metadata = {
+                "target": TARGET,
+                "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+                "final_url": safe_url(page.url),
+                "title": await page.title(),
+                "response_count": len(records),
+                "note": "Anonymous public-page diagnostic; no cookies, credentials, or request headers collected.",
+                "capture_errors": failures[:20],
+            }
+            (OUT / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+            (OUT / "responses.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as exc:
+            (OUT / "navigation_error.txt").write_text(f"{type(exc).__name__}: {exc}", encoding="utf-8")
+            raise
+        finally:
+            await context.close()
+            await browser.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
