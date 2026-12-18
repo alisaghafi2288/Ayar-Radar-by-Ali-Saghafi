@@ -160,11 +160,11 @@ class _RadarHomePageState extends State<RadarHomePage>
                   icon: Icons.radar,
                   title: 'Signal Radar',
                   subtitle: 'Explainable 0–100 score, risk and invalidation levels',
-                  status: 'Disabled until all required inputs and market freshness are validated',
+                  status: 'Daily BUY / WAIT / SELL score is active above. Elliott and intraday confirmation are still pending.',
                 ),
                 const SizedBox(height: 20),
                 const Text(
-                  'Rahavard data is read from publicly accessible endpoints. The endpoints are undocumented; prices are shown with their source timestamp. No simulated candles or trading signals are generated.',
+                  'Rahavard data is read from publicly accessible endpoints. The endpoints are undocumented; prices are shown with their source timestamp. Daily signals are rules-based and provisional; they are not backtested or Elliott-confirmed.',
                   style: TextStyle(color: Colors.white60, height: 1.4),
                 ),
               ],
