@@ -24,8 +24,8 @@ class RahavardAyarClient {
       ),
     ]);
 
-    final assetRoot = results[0] as Map<String, dynamic>;
-    final chartRoot = results[1] as Map<String, dynamic>;
+    final assetRoot = results[0];
+    final chartRoot = results[1];
     final assetData = _asMap(assetRoot['data']);
     final chartData = chartRoot['data'];
 
