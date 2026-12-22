@@ -132,15 +132,31 @@ AyarSignal calculateAyarSignal(
     factors.add('Latest daily close equals SMA20 (0)');
   }
 
+  // Separate bearish trend evidence from a safe sell-entry condition.
+  // When both Stoch RSI lines are deeply oversold, downside momentum may be
+  // exhausted. This is NOT a buy signal, but it blocks a fresh SELL until
+  // the oscillator leaves the extreme zone or a recovery setup is confirmed.
+  final stochOversold = k <= 20 && d <= 20;
+  if (stochOversold) {
+    score = score < 26 ? 26 : score;
+    factors.add(
+      'SELL BLOCKED: Stoch RSI K and D are both oversold (<=20); wait for recovery confirmation.',
+    );
+  }
+
   final buyScore = score.clamp(0, 100).toInt();
   final sellScore = 100 - buyScore;
   final direction = !fresh
       ? AyarSignalDirection.wait
-      : buyScore >= 75
-          ? AyarSignalDirection.buy
-          : buyScore <= 25
-              ? AyarSignalDirection.sell
-              : AyarSignalDirection.wait;
+      : stochOversold
+          ? (k > d && k < 25
+              ? AyarSignalDirection.wait
+              : AyarSignalDirection.wait)
+          : buyScore >= 75
+              ? AyarSignalDirection.buy
+              : buyScore <= 25
+                  ? AyarSignalDirection.sell
+                  : AyarSignalDirection.wait;
 
   final reason = !fresh
       ? 'NO TRADE: quote is stale or has an invalid timestamp. Last exchange quote age: ${age.inHours}h.'
@@ -148,7 +164,7 @@ AyarSignal calculateAyarSignal(
           ? 'BUY setup: score reached the 75/100 threshold. Daily timeframe only.'
           : direction == AyarSignalDirection.sell
               ? 'SELL setup: bearish score reached the 25/100 threshold. Daily timeframe only.'
-              : 'WAIT: neither buy nor sell threshold is confirmed.';
+              : stochOversold\n              ? 'WAIT: Stoch RSI is deeply oversold; selling is blocked until recovery is confirmed.'\n              : 'WAIT: neither buy nor sell threshold is confirmed.';
 
   return AyarSignal(
     direction: direction,
