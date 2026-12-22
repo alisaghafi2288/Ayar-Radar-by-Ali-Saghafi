@@ -310,7 +310,7 @@ class _ElliottPanel extends StatelessWidget {
           const Divider(height: 22),
           Text('ALTERNATE COUNT: ${result.alternate}', style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.4)),
           const SizedBox(height: 8),
-          Text('Fibonacci retracement: ${result.fibRetracement == null ? '—' : (result.fibRetracement! * 100).toStringAsFixed(1) + '%'}'),
+          Text('Fibonacci retracement: ${result.fibRetracement == null ? '—' : '${(result.fibRetracement! * 100).toStringAsFixed(1)}%'}'),
           const SizedBox(height: 5),
           Text('Invalidation reference: ${result.invalidation == null ? '—' : _formatNumber(result.invalidation!)}'),
           const SizedBox(height: 5),
