@@ -39,7 +39,7 @@ jobs:
           for permission in permissions:
               name = permission.split('name="')[1].split('"')[0]
               if name not in text:
-                  text = text.replace(marker, marker + "\\n" + permission, 1)
+                  text = text.replace(marker, marker + "\n" + permission, 1)
           path.write_text(text)
           print("Android INTERNET and ACCESS_NETWORK_STATE permissions verified.")
           PY
