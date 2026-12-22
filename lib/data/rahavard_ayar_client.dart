@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Read-only adapter for Rahavard365's publicly reachable Ayar data endpoints.
 ///
@@ -73,18 +76,51 @@ class RahavardAyarClient {
     Map<String, String>? query,
   }) async {
     final uri = Uri.https(_host, path, query);
-    final response = await _http
-        .get(uri, headers: const {'Accept': 'application/json'})
-        .timeout(const Duration(seconds: 20));
+    final cacheKey = 'rahavard_cache_v1_${base64Url.encode(utf8.encode(uri.toString()))}';
+    final preferences = await SharedPreferences.getInstance();
+    Object? lastNetworkError;
 
-    if (response.statusCode != 200) {
-      throw RahavardHttpException(response.statusCode, path);
+    // Retry transient DNS/socket/timeout failures with short backoff.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final response = await _http
+            .get(uri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 15));
+
+        if (response.statusCode != 200) {
+          throw RahavardHttpException(response.statusCode, path);
+        }
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is! Map) {
+          throw const FormatException('Rahavard response is not a JSON object.');
+        }
+        final result = Map<String, dynamic>.from(decoded);
+        await preferences.setString(cacheKey, jsonEncode(result));
+        return result;
+      } on SocketException catch (error) {
+        lastNetworkError = error;
+      } on TimeoutException catch (error) {
+        lastNetworkError = error;
+      } on http.ClientException catch (error) {
+        lastNetworkError = error;
+      }
+
+      if (attempt < 2) {
+        await Future<void>.delayed(Duration(seconds: attempt + 1));
+      }
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    if (decoded is! Map) {
-      throw const FormatException('Rahavard response is not a JSON object.');
+
+    // A previously validated response can keep the dashboard populated.
+    // Its original exchange timestamp is preserved, so stale-signal guards
+    // in the signal engine continue to suppress outdated BUY/SELL signals.
+    final cached = preferences.getString(cacheKey);
+    if (cached != null) {
+      final decoded = jsonDecode(cached);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
     }
-    return Map<String, dynamic>.from(decoded);
+
+    if (lastNetworkError != null) throw lastNetworkError;
+    throw const SocketException('Rahavard network request failed.');
   }
 
   static Map<String, dynamic> _asMap(dynamic value) {
