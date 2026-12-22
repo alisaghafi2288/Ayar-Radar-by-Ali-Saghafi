@@ -162,7 +162,9 @@ AyarSignal calculateAyarSignal(
           ? 'BUY setup: score reached the 75/100 threshold. Daily timeframe only.'
           : direction == AyarSignalDirection.sell
               ? 'SELL setup: bearish score reached the 25/100 threshold. Daily timeframe only.'
-              : stochOversold\n              ? 'WAIT: Stoch RSI is deeply oversold; selling is blocked until recovery is confirmed.'\n              : 'WAIT: neither buy nor sell threshold is confirmed.';
+               : stochOversold
+                   ? 'WAIT: Stoch RSI is deeply oversold; selling is blocked until recovery is confirmed.'
+                   : 'WAIT: neither buy nor sell threshold is confirmed.';
 
   return AyarSignal(
     direction: direction,
