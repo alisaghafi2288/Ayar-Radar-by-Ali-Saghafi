@@ -149,9 +149,7 @@ AyarSignal calculateAyarSignal(
   final direction = !fresh
       ? AyarSignalDirection.wait
       : stochOversold
-          ? (k > d && k < 25
-              ? AyarSignalDirection.wait
-              : AyarSignalDirection.wait)
+          ? AyarSignalDirection.wait
           : buyScore >= 75
               ? AyarSignalDirection.buy
               : buyScore <= 25
