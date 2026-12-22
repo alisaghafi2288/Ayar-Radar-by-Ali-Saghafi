@@ -130,7 +130,7 @@ ElliottAnalysis analyzeElliottDaily(
     return ElliottAnalysis(
       kind: WaveKind.impulse,
       currentWave: wave,
-      confidence: confidence.clamp(0, 85),
+      confidence: confidence.clamp(0, 85).toInt(),
       summary: '${directionUp ? 'Bullish' : 'Bearish'} impulse candidate from the latest alternating daily pivots. Latest candle is included as the active wave position; ${inProgressBars} bars have formed since the last confirmed pivot.',
       alternate: 'Alternate: the move may be a corrective A-B-C sequence rather than a new impulse. Recheck the next confirmed pivot.',
       invalidation: invalidation,
