@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'analysis/technical_indicators.dart';
 import 'analysis/signal_engine.dart';
+import 'analysis/elliott_engine.dart';
 import 'data/rahavard_ayar_client.dart';
 
 void main() => runApp(const AyarRadarApp());
@@ -132,6 +133,10 @@ class _RadarHomePageState extends State<RadarHomePage>
                 if (data != null) ...[
                   const SizedBox(height: 16),
                   _DailyCandleChart(candles: data.dailyCandles),
+                  const SizedBox(height: 16),
+                  _ElliottPanel(candles: data.dailyCandles),
+                  const SizedBox(height: 16),
+                  _ValuationPanel(data: data),
                 ],
                 const SizedBox(height: 20),
                 const _SectionTitle('ANALYSIS ENGINES'),
@@ -147,20 +152,20 @@ class _RadarHomePageState extends State<RadarHomePage>
                 _EngineTile(
                   icon: Icons.waves,
                   title: 'Elliott Wave Engine',
-                  subtitle: 'Impulse, corrections, combinations and live wave position',
-                  status: 'Waiting for verified multi-timeframe candles',
+                  subtitle: 'Daily swing pivots, impulse/correction candidates, alternate count and invalidation',
+                  status: data == null ? 'Waiting for daily candles' : 'Daily candidate analysis is active; confidence and alternate count are displayed above.',
                 ),
                 _EngineTile(
                   icon: Icons.track_changes,
                   title: 'Ayar Valuation Model',
                   subtitle: 'Gold spot, FX, fund composition, NAV and premium/discount',
-                  status: 'Awaiting verified gold, FX and fund-composition feeds',
+                  status: data == null ? 'Waiting for fund data' : 'Published redemption NAV and market premium/discount are calculated. Theoretical gold/FX NAV is not shown without verified inputs.',
                 ),
                 _EngineTile(
                   icon: Icons.radar,
                   title: 'Signal Radar',
                   subtitle: 'Explainable 0–100 score, risk and invalidation levels',
-                  status: 'Daily BUY / WAIT / SELL score is active above. Elliott and intraday confirmation are still pending.',
+                  status: 'Daily BUY / WAIT / SELL scores and factor explanations are active. Signals are suppressed on stale quotes and deep Stoch RSI oversold conditions.',
                 ),
                 const SizedBox(height: 20),
                 const Text(
@@ -273,6 +278,93 @@ class _ScoreBar extends StatelessWidget {
           ),
         ],
       );
+}
+
+
+class _ElliottPanel extends StatelessWidget {
+  const _ElliottPanel({required this.candles});
+  final List<AyarCandle> candles;
+
+  @override
+  Widget build(BuildContext context) {
+    final result = analyzeElliottDaily(candles);
+    final color = result.kind == WaveKind.impulse
+        ? const Color(0xFF35C98A)
+        : result.kind == WaveKind.correction
+            ? const Color(0xFFD6A84F)
+            : Colors.white60;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.waves, color: Color(0xFFD6A84F)),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('ELLIOTT WAVE · DAILY', style: TextStyle(fontWeight: FontWeight.bold))),
+            Chip(label: Text('${result.confidence}% confidence', style: TextStyle(color: color))),
+          ]),
+          const SizedBox(height: 8),
+          Text(result.currentWave, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color)),
+          const SizedBox(height: 8),
+          Text(result.summary, style: const TextStyle(color: Colors.white70, height: 1.4)),
+          const Divider(height: 22),
+          Text('ALTERNATE COUNT: ${result.alternate}', style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.4)),
+          const SizedBox(height: 8),
+          Text('Fibonacci retracement: ${result.fibRetracement == null ? '—' : (result.fibRetracement! * 100).toStringAsFixed(1) + '%'}'),
+          const SizedBox(height: 5),
+          Text('Invalidation reference: ${result.invalidation == null ? '—' : _formatNumber(result.invalidation!)}'),
+          const SizedBox(height: 5),
+          Text('Confirmed pivots: ${result.pivots.length} · Latest close: ${_formatNumber(result.lastClose)}',
+              style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          const SizedBox(height: 8),
+          const Text('Automatic pivot-based Elliott candidate, not a certified count. Daily bars only; intraday confirmation is unavailable from the currently verified feed.',
+              style: TextStyle(fontSize: 10, color: Colors.white54, height: 1.4)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ValuationPanel extends StatelessWidget {
+  const _ValuationPanel({required this.data});
+  final AyarMarketData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final fund = data.fundValue;
+    final premium = data.premiumDiscountPercent;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.track_changes, color: Color(0xFFD6A84F)),
+            SizedBox(width: 8),
+            Text('FUND VALUATION · RAHAVARD NAV', style: TextStyle(fontWeight: FontWeight.bold)),
+          ]),
+          const SizedBox(height: 12),
+          _valuationRow('Market real close', _formatNumber(data.quote.realClose)),
+          _valuationRow('Redemption NAV / unit', fund == null ? 'Not published' : _formatNumber(fund.redemptionPrice)),
+          _valuationRow('Statistical price', fund == null ? '—' : _formatNumber(fund.statisticalPrice)),
+          _valuationRow('Fund valuation date', fund == null ? '—' : _dateTime(fund.date)),
+          _valuationRow('Premium / discount', premium == null ? 'Unavailable' : '${premium >= 0 ? '+' : ''}${premium.toStringAsFixed(2)}%'),
+          if (fund?.perUnitNavFromAssets != null)
+            _valuationRow('NAV / unit cross-check', _formatNumber(fund!.perUnitNavFromAssets!)),
+          const SizedBox(height: 8),
+          const Text('This module compares the traded price with Rahavard-published redemption NAV. It does not claim theoretical gold fair value: live ounce price, FX and verified fund holdings are not yet connected.',
+              style: TextStyle(fontSize: 10, color: Colors.white54, height: 1.4)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _valuationRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(children: [
+      Expanded(child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+    ]),
+  );
 }
 
 class _DailyCandleChart extends StatelessWidget {
