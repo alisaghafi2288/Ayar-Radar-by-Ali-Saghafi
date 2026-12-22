@@ -70,9 +70,10 @@ void main() {
       );
 
       expect(signal.isFresh, isTrue);
-      expect(signal.direction, AyarSignalDirection.sell);
-      expect(signal.sellScore, greaterThanOrEqualTo(75));
-      expect(signal.factors, isNotEmpty);
+      expect(signal.direction, AyarSignalDirection.wait);
+      expect(signal.sellScore, lessThan(75));
+      expect(signal.reason, contains('oversold'));
+      expect(signal.factors.join(' '), contains('SELL BLOCKED'));
     });
 
     test('does not score when daily history is insufficient', () {
