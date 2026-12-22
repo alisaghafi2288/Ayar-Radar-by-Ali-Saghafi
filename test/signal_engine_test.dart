@@ -61,7 +61,7 @@ void main() {
       expect(signal.sellScore, 100 - signal.buyScore);
     });
 
-    test('can identify a bearish daily setup from accelerating declines', () {
+    test('blocks a fresh sell when Stoch RSI is deeply oversold', () {
       final signal = calculateAyarSignal(
         marketWith(
           acceleratingDeclineCandles(),
